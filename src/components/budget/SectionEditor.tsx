@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AlertCircle, ChevronLeft, Hammer, Plus, X } from 'lucide-react';
 import type { BudgetItem, ProjectRoom, SectionId, WorkLine } from '../../types';
 import { sectionLabel, type Work } from '../../data/works';
@@ -6,7 +6,7 @@ import {
   buildDraft, doubledGroups, draftFromWork, draftProblems, draftToItems, draftTotal, formatMoney, formatUnit,
   lineForRoom, lineQty, linesTotals, newId, workTotal, type SectionDraft, type WorkDraft,
 } from '../../lib/budgetSections';
-import { NumField, Segmented, inputClass, labelClass, primaryButton, secondaryButton } from './ui';
+import { NumField, SaveBar, Segmented, inputClass, labelClass, useUnsavedWarning } from './ui';
 import { WorkForm, type WorkFormData } from './WorkForm';
 
 interface SectionEditorProps {
@@ -34,12 +34,7 @@ export function SectionEditor({ section, works, items, rooms, saveWork, onSave, 
   const problems = draftProblems(draft);
   const doubled = draft.singlePrice ? [] : doubledGroups(draft);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   const update = (change: Partial<SectionDraft>) => { setDirty(true); setDraft(d => ({ ...d, ...change })); };
   const patchWork = (workId: string, change: Partial<WorkDraft>) => {
@@ -181,23 +176,9 @@ export function SectionEditor({ section, works, items, rooms, saveWork, onSave, 
         ? <WorkForm initial={formFor()} groups={groups} isNew onSubmit={submitForm} onCancel={() => setForm(null)} />
         : <button type="button" onClick={() => setForm('new')} className="w-full py-4 rounded-2xl border-2 border-dashed border-slate-300 text-sm font-bold text-slate-700 hover:border-blue-500 hover:text-blue-700 flex items-center justify-center gap-2"><Plus size={18} /> Añadir trabajo</button>}
 
-      <div className="fixed bottom-0 left-64 right-0 z-40 bg-white border-t border-slate-200 px-12 py-4">
-        {showProblems && problems.length > 0 && (
-          <ul role="alert" className="mb-3 text-sm text-rose-700 font-semibold space-y-0.5">
-            {problems.slice(0, 4).map(p => <li key={p}>{p}</li>)}
-            {problems.length > 4 && <li>Y {problems.length - 4} más.</li>}
-          </ul>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <p className="text-sm text-slate-600">
-            {selectedCount} {selectedCount === 1 ? 'trabajo' : 'trabajos'} · <strong className="text-lg text-slate-900 tabular-nums">{formatMoney(draftTotal(draft))} €</strong> sin IVA
-          </p>
-          <div className="flex gap-2">
-            <button type="button" onClick={close} className={secondaryButton}>Cancelar</button>
-            <button type="button" onClick={save} disabled={saving || form !== null} className={primaryButton}>{saving ? 'Guardando…' : `Guardar ${label.toLowerCase()}`}</button>
-          </div>
-        </div>
-      </div>
+      <SaveBar problems={showProblems ? problems : []} saving={saving} disabled={form !== null} saveLabel={`Guardar ${label.toLowerCase()}`} onCancel={close} onSave={save}>
+        {selectedCount} {selectedCount === 1 ? 'trabajo' : 'trabajos'} · <strong className="text-lg text-slate-900 tabular-nums">{formatMoney(draftTotal(draft))} €</strong> sin IVA
+      </SaveBar>
     </div>
   );
 }

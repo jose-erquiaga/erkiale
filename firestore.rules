@@ -86,6 +86,14 @@ service cloud.firestore {
              data.startDate is string;
     }
 
+    function isValidSourcePdf(data) {
+      return data.keys().hasAll(['section', 'fileName', 'mimeType', 'content']) &&
+             data.section in ['electricidad', 'fontaneria'] &&
+             data.fileName is string && data.fileName.size() <= 300 &&
+             data.mimeType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] &&
+             data.content is bytes;
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -111,6 +119,12 @@ service cloud.firestore {
       match /invoice_items/{itemId} {
         allow read: if isSignedIn();
         allow create, update: if isSignedIn() && isValidBudgetItem(incoming());
+        allow delete: if isSignedIn();
+      }
+      // Originales de las empresas externas (uso interno).
+      match /source_pdfs/{fileId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && isValidSourcePdf(incoming());
         allow delete: if isSignedIn();
       }
       match /expense_items/{itemId} {

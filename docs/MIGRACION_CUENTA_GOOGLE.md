@@ -24,10 +24,11 @@ Si eliges la Opción B, reemplaza `firebase-applet-config.json` (raíz del repo)
 
 ## 3. Emails con acceso (whitelist hardcodeada)
 
-El control de acceso no usa roles de Firebase, usa una whitelist de emails en el código. Hay que actualizar **ambos** sitios o la cuenta nueva no podrá entrar:
+El control de acceso no usa roles de Firebase, usa una whitelist de emails en el código. Hay que actualizar **los tres** sitios o la cuenta nueva no podrá entrar:
 
 - `src/lib/firebase.ts` — función `isAdmin()`, compara con `'jose.erquiaga@gmail.com'`.
 - `firestore.rules` — `isSignedIn()` permite `jose.erquiaga@gmail.com` y `milnelas77@gmail.com`; `isAdmin()` solo el primero.
+- `functions/index.js` — `ALLOWED_EMAILS`, y volver a desplegar la función.
 
 Tras editar `firestore.rules`, hay que volver a desplegar las reglas:
 
@@ -37,7 +38,7 @@ firebase deploy --only firestore:rules
 
 ## 4. Gemini API key (reconocimiento de facturas)
 
-El OCR de facturas (`src/services/geminiService.ts` → `scanExpenseInvoice`) **ya no llama a Gemini directamente desde el cliente**. Llama a una Cloud Function (`analyzeReceipt`) que recupera la API key desde Secret Manager server-side, así la key nunca se expone en el bundle del navegador.
+El OCR de facturas (`src/services/geminiService.ts` → `scanExpenseInvoice`) **ya no llama a Gemini directamente desde el cliente**. Llama a una Cloud Function (`analyzeDocument`) que recupera la API key desde Secret Manager server-side, así la key nunca se expone en el bundle del navegador.
 
 - La key vive en Secret Manager como secret `gemini-api-key`, en el proyecto `erkiale-9459d`.
 - Para regenerarla con la cuenta nueva: crea una key nueva en [aistudio.google.com](https://aistudio.google.com/) con la cuenta nueva, y actualiza el secret:

@@ -198,7 +198,7 @@ export const doubledGroups = (d: SectionDraft): string[] =>
   [...new Set(d.works.filter(w => w.selected && w.general).map(w => w.group))]
     .filter(g => d.works.some(w => w.selected && !w.general && w.group === g));
 
-const clean = <T extends object>(o: T): T =>
+export const clean = <T extends object>(o: T): T =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
 /** Documentos a guardar. Firestore no admite undefined, así que se quitan. */
@@ -260,6 +260,8 @@ export function docColumns(items: BudgetItem[]) {
   const lines = items.flatMap(i => (i.pricing === 'lines' ? i.lines ?? [] : [])).filter(l => l.mode === 'measures');
   return {
     measures: lines.length > 0,
+    /** Cantidad y precio por unidad. */
+    qty: lines.length > 0 || items.some(i => i.pricing === 'quote'),
     length: lines.some(l => l.length !== undefined),
     width: lines.some(l => l.width !== undefined),
     height: lines.some(l => l.height !== undefined),

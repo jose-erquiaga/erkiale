@@ -3,7 +3,7 @@ import type { MeasureKind, SectionId } from '../types';
 export interface SectionDef {
   id: SectionId;
   label: string;
-  /** 'list' = lista con checks; 'pdf' = se sube el PDF de la empresa externa (siguiente entrega). */
+  /** 'list' = lista con checks; 'pdf' = se sube el PDF de la empresa externa. */
   kind: 'list' | 'pdf';
 }
 

@@ -96,7 +96,7 @@ function CompanyInfoCard({ companyInfo, isEditingCompany, setIsEditingCompany, c
 }
 
 // Una partida con precio cerrado no tiene cantidad ni precio unitario que enseñar.
-const showsQty = (item: BudgetItem) => !item.section || (item.pricing === 'lines' && !!item.lines?.some(l => l.mode === 'measures'));
+const showsQty = (item: BudgetItem) => !item.section || item.pricing === 'quote' || (item.pricing === 'lines' && !!item.lines?.some(l => l.mode === 'measures'));
 
 function InvoiceItemRows({ items, setEditingInvoiceItem, setDeleteConfirmation }: {
   items: BudgetItem[];

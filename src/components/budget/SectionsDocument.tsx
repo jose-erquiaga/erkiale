@@ -9,8 +9,9 @@ export function SectionsDocument({ items }: { items: BudgetItem[] }) {
   const cols = docColumns(items);
   const dims = (['length', 'width', 'height'] as const).filter(k => cols[k]);
   const names = { length: 'Longitud', width: 'Anchura', height: 'Altura' };
-  // Uds + dimensiones + parciales + cantidad + precio
-  const middle = cols.measures ? dims.length + 4 : 0;
+  // Uds + dimensiones + parciales, y cantidad + precio
+  const measureCols = cols.measures ? dims.length + 2 : 0;
+  const middle = measureCols + (cols.qty ? 2 : 0);
   const span = middle + 3;
 
   return (
@@ -22,8 +23,8 @@ export function SectionsDocument({ items }: { items: BudgetItem[] }) {
           {cols.measures && <th className={`${num} font-semibold`}>Uds</th>}
           {dims.map(k => <th key={k} className={`${num} font-semibold`}>{names[k]}</th>)}
           {cols.measures && <th className={`${num} font-semibold`}>Parciales</th>}
-          {cols.measures && <th className={`${num} font-semibold`}>Cantidad</th>}
-          {cols.measures && <th className={`${num} font-semibold`}>Precio</th>}
+          {cols.qty && <th className={`${num} font-semibold`}>Cantidad</th>}
+          {cols.qty && <th className={`${num} font-semibold`}>Precio</th>}
           <th className={`${num} font-semibold`}>Importe</th>
         </tr>
       </thead>
@@ -50,17 +51,20 @@ function WorkRows({ code, item, dims, middle }: { code: string; item: BudgetItem
   // El importe va en la cabecera si no hay nada que desglosar debajo.
   const inline = lines.length === 0;
   const single = item.pricing === 'section';
+  const quote = item.pricing === 'quote';
   const showTotalRow = hasClosed && lines.length > 1;
 
   return (
     <>
       <tr data-item-row="true" className="border-t border-slate-100">
         <td className="pt-2 pr-2 align-top tabular-nums text-slate-600">{single ? '' : code}</td>
-        <td colSpan={middle + 1} className="pt-2 pb-1 align-top">
+        <td colSpan={quote ? middle - 1 : middle + 1} className="pt-2 pb-1 align-top">
           {!single && <p className="font-bold text-slate-900">{item.concept}{totals.hasMeasured && <span className="font-medium text-slate-600"> ({formatUnit(item.workUnit ?? item.unit)})</span>}</p>}
           {!single && item.description && <p className="text-slate-600 leading-snug whitespace-pre-line">{item.description}</p>}
           {single && (item.includes ?? []).map(i => <p key={i.workId} className="leading-snug">{i.concept}</p>)}
         </td>
+        {quote && <td className={`${num} pt-2`}>{formatMoney(item.qty)}</td>}
+        {quote && <td className={`${num} pt-2`}>{formatMoney(item.price)} €</td>}
         <td className={`${num} pt-2 font-semibold`}>{inline && !single ? `${formatMoney(item.total)} €` : ''}</td>
       </tr>
       {lines.map(l => (

@@ -1,0 +1,8 @@
+- [x] 1.1 Función `analyzeDocument` con control de acceso
+- [x] 1.2 Lógica y pruebas (`lib/externalQuote.ts`)
+- [x] 1.3 Pantalla de revisión
+- [x] 1.4 Guardar y abrir el original
+- [x] 1.5 PDF del cliente y facturación
+- [ ] 1.6 Desplegar función y reglas
+- [ ] 1.7 Probar la lectura con Gemini y PDF reales
+- [ ] 1.8 Borrar `analyzeReceipt` al publicar

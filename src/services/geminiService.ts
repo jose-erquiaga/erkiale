@@ -1,3 +1,5 @@
+import { auth } from '../lib/firebase';
+
 export interface ScannedExpenseComponent {
   concept: string;
   quantity: number;
@@ -12,9 +14,9 @@ export interface ScannedExpenseDocument {
 }
 
 // Cloud Function proxy: keeps the Gemini API key in Secret Manager instead
-// of shipping it inside the client bundle (Vite `define` would otherwise
-// expose it to anyone who opens devtools).
-const ANALYZE_RECEIPT_URL = 'https://europe-west1-erkiale-9459d.cloudfunctions.net/analyzeReceipt';
+// of shipping it inside the client bundle, and only answers to signed-in
+// accounts with access (functions/index.js).
+const ANALYZE_DOCUMENT_URL = 'https://europe-west1-erkiale-9459d.cloudfunctions.net/analyzeDocument';
 
 const fileToBase64 = (file: File): Promise<string> => {
   const reader = new FileReader();
@@ -26,33 +28,41 @@ const fileToBase64 = (file: File): Promise<string> => {
   return promise;
 };
 
-// Extracts a single invoice/receipt as one provider + one date + every
-// individual line-item component with its own quantity/unit price, so the
-// user can review and correct each component before it becomes an expense.
-export const scanExpenseInvoice = async (file: File): Promise<ScannedExpenseDocument> => {
-  const imageBase64 = await fileToBase64(file);
+async function analyze(file: File, kind: 'expense' | 'quote'): Promise<any> {
+  const token = await auth?.currentUser?.getIdToken();
+  if (!token) throw new Error('Inicia sesión para leer documentos.');
 
-  const response = await fetch(ANALYZE_RECEIPT_URL, {
+  const response = await fetch(ANALYZE_DOCUMENT_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ imageBase64, mimeType: file.type }),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ imageBase64: await fileToBase64(file), mimeType: file.type, kind }),
   });
 
   if (!response.ok) {
     if (response.status === 429) {
       throw new Error('429: Cuota de IA agotada.');
     }
-    throw new Error(`Error al analizar la factura: ${response.statusText}`);
+    throw new Error(`Error al analizar el documento: ${response.status}`);
   }
 
   const data = await response.json();
   if (data.error) {
     throw new Error(data.error);
   }
+  return data;
+}
 
+// Extracts a single invoice/receipt as one provider + one date + every
+// individual line-item component with its own quantity/unit price, so the
+// user can review and correct each component before it becomes an expense.
+export const scanExpenseInvoice = async (file: File): Promise<ScannedExpenseDocument> => {
+  const data = await analyze(file, 'expense');
   return {
     provider: data.provider || '',
     date: data.date || '',
     components: Array.isArray(data.components) ? data.components : [],
   };
 };
+
+/** Presupuesto o factura de una empresa externa, sin validar: pásalo por normalizeQuote. */
+export const scanExternalQuote = (file: File): Promise<unknown> => analyze(file, 'quote');

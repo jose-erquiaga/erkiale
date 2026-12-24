@@ -72,6 +72,7 @@ const App = () => {
     handleAddAdHocBudgetItem,
     handleUpdateBudgetItem: handleUpdateBudgetItemFor,
     handleSaveSection,
+    openSourceFile,
     handleGenerateInvoice: handleGenerateInvoiceFor,
     handleUpdateInvoiceItem: handleUpdateInvoiceItemFor,
     handleSaveExpense,
@@ -220,6 +221,9 @@ const App = () => {
 
         const expenseSnap = await getDocs(collection(db, 'projects', projId, 'expense_items'));
         for (const d of expenseSnap.docs) await deleteDoc(d.ref);
+
+        const sourceSnap = await getDocs(collection(db, 'projects', projId, 'source_pdfs'));
+        for (const d of sourceSnap.docs) await deleteDoc(d.ref);
 
         await deleteDoc(doc(db, 'projects', projId));
       }
@@ -445,6 +449,7 @@ const App = () => {
                   handleAddBudgetItemFromCatalog={handleAddBudgetItemFromCatalog}
                   handleAddAdHocBudgetItem={handleAddAdHocBudgetItem}
                   handleSaveSection={handleSaveSection}
+                  openSourceFile={openSourceFile}
                   handleUpdateProjectRooms={handleUpdateProjectRooms}
                   setEditingBudgetItem={setEditingBudgetItem}
                   setDeleteConfirmation={setDeleteConfirmation}

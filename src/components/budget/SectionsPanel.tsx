@@ -11,15 +11,14 @@ export function SectionsPanel({ items, onOpen }: { items: BudgetItem[]; onOpen: 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {SECTIONS.map(s => {
           const filled = sections.find(d => d.id === s.id);
-          const soon = s.kind === 'pdf';
           return (
             <button
-              key={s.id} type="button" disabled={soon} onClick={() => onOpen(s.id)}
-              className={`text-left p-5 rounded-3xl border-2 transition-colors ${soon ? 'bg-slate-50 border-slate-200 text-slate-500 cursor-not-allowed' : filled ? 'bg-blue-50 border-blue-500 hover:bg-blue-100' : 'bg-white border-slate-200 hover:border-blue-500'}`}
+              key={s.id} type="button" onClick={() => onOpen(s.id)}
+              className={`text-left p-5 rounded-3xl border-2 transition-colors ${filled ? 'bg-blue-50 border-blue-500 hover:bg-blue-100' : 'bg-white border-slate-200 hover:border-blue-500'}`}
             >
-              <span className={`block text-lg font-bold ${soon ? '' : 'text-slate-900'}`}>{s.label}</span>
+              <span className="block text-lg font-bold text-slate-900">{s.label}</span>
               <span className="block mt-1 text-sm tabular-nums">
-                {soon ? 'Próximamente, con PDF' : filled ? <strong className="text-blue-700">{formatMoney(filled.total)} €</strong> : <span className="text-slate-600">Sin rellenar</span>}
+                {filled ? <strong className="text-blue-700">{formatMoney(filled.total)} €</strong> : <span className="text-slate-600">{s.kind === 'pdf' ? 'Subir PDF' : 'Sin rellenar'}</span>}
               </span>
             </button>
           );
@@ -46,10 +45,12 @@ export function SectionsPanel({ items, onOpen }: { items: BudgetItem[]; onOpen: 
                       ? (item.includes ?? []).map(i => i.concept).join(', ') || 'Precio único'
                       : item.pricing === 'lines'
                         ? [...new Set((item.lines ?? []).map(l => l.room).filter(Boolean))].join(', ')
-                        : 'Precio total'}
+                        : item.source
+                          ? [item.source.provider, item.source.number].filter(Boolean).join(' · ') || item.source.fileName
+                          : 'Precio total'}
                   </span>
                 </span>
-                {item.pricing === 'lines' && item.lines?.some(l => l.mode === 'measures') && (
+                {(item.pricing === 'quote' || (item.pricing === 'lines' && item.lines?.some(l => l.mode === 'measures'))) && (
                   <span className="text-slate-600 whitespace-nowrap tabular-nums">{formatMoney(item.qty)} {formatUnit(item.unit)}</span>
                 )}
                 <span className="font-semibold text-slate-900 whitespace-nowrap tabular-nums">{formatMoney(item.total)} €</span>

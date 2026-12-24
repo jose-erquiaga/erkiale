@@ -1,13 +1,15 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Plus, X, DollarSign, Receipt, AlertCircle, FileText, Hammer, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import type { Project, ProjectRoom, BudgetItem, ExpenseItem, SectionId } from '../types';
+import type { Project, ProjectRoom, BudgetItem, ExpenseItem, QuoteFile, SectionId } from '../types';
 import type { CatalogType } from '../types/catalogHierarchy';
 import { useCatalogHierarchy } from '../hooks/useCatalogHierarchy';
 import { useWorkCatalog } from '../hooks/useWorkCatalog';
 import { groupItemsByGuildAndRoom } from '../lib/groupBudgetItems';
 import { vatSummary } from '../lib/budgetSections';
 import { RoomsCard } from './budget/RoomsCard';
+import { SECTIONS } from '../data/works';
+import { QuoteEditor } from './budget/QuoteEditor';
 import { SectionEditor } from './budget/SectionEditor';
 import { SectionsPanel } from './budget/SectionsPanel';
 import { primaryButton, secondaryButton } from './budget/ui';
@@ -30,7 +32,8 @@ interface BudgetViewProps {
   user: unknown;
   handleAddBudgetItemFromCatalog: (item: ReturnType<typeof useCatalogHierarchy>['items'][number], qty: number, guildName?: string, roomName?: string, subcategoryName?: string) => Promise<boolean | undefined>;
   handleAddAdHocBudgetItem: (data: { concept: string; qty: number; unit: string; price: number; tipo: CatalogType; guildId?: string; guildName?: string; roomId?: string; roomName?: string; subcategoryId?: string; subcategoryName?: string }) => Promise<boolean | undefined>;
-  handleSaveSection: (section: SectionId, items: BudgetItem[]) => Promise<boolean>;
+  handleSaveSection: (section: SectionId, items: BudgetItem[], newFiles?: QuoteFile[], removedFileIds?: string[]) => Promise<boolean>;
+  openSourceFile: (fileId: string) => void;
   handleUpdateProjectRooms: (projectId: string, rooms: ProjectRoom[]) => Promise<boolean>;
   setEditingBudgetItem: (item: BudgetItem | null) => void;
   setDeleteConfirmation: (value: { id: any; type: string; label: string } | null) => void;
@@ -150,6 +153,7 @@ export const BudgetView = ({
   handleAddBudgetItemFromCatalog,
   handleAddAdHocBudgetItem,
   handleSaveSection,
+  openSourceFile,
   handleUpdateProjectRooms,
   setEditingBudgetItem,
   setDeleteConfirmation,
@@ -279,6 +283,18 @@ export const BudgetView = ({
       setIsAddingBudgetItem(false);
     }
   };
+
+  if (openSection && SECTIONS.some(s => s.id === openSection && s.kind === 'pdf')) {
+    return (
+      <QuoteEditor
+        section={openSection}
+        items={projectBudget}
+        openSourceFile={openSourceFile}
+        onSave={handleSaveSection}
+        onClose={() => setOpenSection(null)}
+      />
+    );
+  }
 
   if (openSection && catalog.ready) {
     return (

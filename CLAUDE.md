@@ -33,7 +33,7 @@ src/
 │   ├── useCatalogHierarchy.ts       # Catálogo jerárquico (gremios/estancias/subcategorías)
 │   └── ...otros hooks
 ├── services/
-│   └── geminiService.ts         # scanExpenseInvoice(): llama a Cloud Function analyzeReceipt
+│   └── geminiService.ts         # scanExpenseInvoice(): llama a Cloud Function analyzeDocument
 ├── lib/
 │   ├── groupBudgetItems.ts      # Helper: agrupa ítems por Gremio/Estancia/Subcategoría
 │   ├── firebase.ts              # Config Firebase + operaciones base
@@ -44,7 +44,8 @@ src/
 └── App.tsx                      # Router principal + estado global
 
 functions/
-├── index.js       # Cloud Function `analyzeReceipt`: proxy seguro a Gemini Vision (Secret Manager)
+├── index.js       # Cloud Function `analyzeDocument`: proxy seguro a Gemini (Secret Manager)
+├── documents.js   # Prompts y esquemas por tipo de documento
 └── package.json
 ```
 
@@ -153,6 +154,11 @@ Gasto ejecutado (factura proveedor, ticket, nómina, etc.).
 - `pricing`: `lines` (por estancias, cada una con medidas o con total), `total` (precio del trabajo) o `section` (precio único).
 - El `total` manda: con precio cerrado, `qty` es 1 y `price` es el total. No recalcular `qty * price` en partidas con `section`.
 - Una partida sin `section` es del catálogo anterior.
+
+### Empresas externas (electricidad, fontanería)
+- `components/budget/QuoteEditor.tsx` + `lib/externalQuote.ts` (lógica pura, con pruebas). Se sube el PDF, lo lee `analyzeDocument` con `kind: 'quote'`, se revisa y se guarda.
+- `pricing: 'quote'` con cantidad y precio; `'total'` si es un texto con un importe. `cost`, `margin` y `source` son internos: **nunca** deben salir en el documento del cliente.
+- El original se guarda en `projects/{id}/source_pdfs` (máximo 1 MB) y se borra al quitarlo del apartado.
 
 ---
 
@@ -345,7 +351,7 @@ Manejadas por `useProjectSubcollections` (ver Hooks).
 ### Flujo end-to-end
 1. Usuario sube foto/archivo de factura desde `ExpensesView` (gastos de proyecto) o `CompanyExpensesView` (gastos de Erkiale), mediante el input con `handleExpenseScan`.
 2. `handleExpenseScan` (en `useProjectSubcollections.ts` / `useCompanyExpenses.ts`) llama a `scanExpenseInvoice(file)` de `src/services/geminiService.ts`.
-3. `scanExpenseInvoice` convierte el archivo a base64 y llama a la **Cloud Function `analyzeReceipt`** (no llama a Gemini directamente desde el cliente).
+3. `scanExpenseInvoice` convierte el archivo a base64 y llama a la **Cloud Function `analyzeDocument`** con `kind: 'expense'` (no llama a Gemini directamente desde el cliente).
 4. La Cloud Function recupera la API key de Gemini desde **Secret Manager** (nunca se expone en el bundle del cliente) y llama a Gemini Vision.
 5. Gemini devuelve `{provider, date, components: [{concept, quantity, unitPrice, price}]}`.
 6. El resultado se guarda en `scannedExpensePreview` (estado del hook) y se muestra en `ScannedExpensePreviewModal.tsx` para que el usuario revise/corrija cada componente antes de confirmar.
@@ -353,10 +359,10 @@ Manejadas por `useProjectSubcollections` (ver Hooks).
 
 ### Por qué Cloud Function y no llamada directa desde el cliente
 Antes, `geminiService.ts` instanciaba `GoogleGenAI` con una API key inyectada vía `vite.config.ts` (`process.env.GEMINI_API_KEY`) — esto la exponía en el bundle JS, visible para cualquiera en devtools. Se migró a un proxy server-side:
-- **Cloud Function `analyzeReceipt`** (`functions/index.js`), Node.js 20, 2ª gen, región `europe-west1`.
-- Endpoint: `https://europe-west1-erkiale-9459d.cloudfunctions.net/analyzeReceipt`
+- **Cloud Function `analyzeDocument`** (`functions/index.js`), Node.js 22, 2ª gen, región `europe-west1`.
+- Endpoint: `https://europe-west1-erkiale-9459d.cloudfunctions.net/analyzeDocument`
 - La API key vive en Secret Manager (`gemini-api-key`, proyecto `erkiale-9459d`), solo accesible por la service account de la función.
-- El cliente nunca ve la key; solo envía `{imageBase64, mimeType}` y recibe el JSON estructurado.
+- El cliente nunca ve la key; envía `{imageBase64, mimeType, kind}` con su token de sesión y recibe el JSON estructurado.
 
 ### geminiService.ts
 **Contrato (sin cambios respecto al diseño original, solo cambió la implementación interna):**
@@ -373,11 +379,17 @@ Esto permite que los hooks (`useProjectSubcollections`, `useCompanyExpenses`) y 
 ### functions/index.js (Cloud Function)
 - Usa `@google-cloud/functions-framework` (requerido en Cloud Functions v2/gen2; exportar un Express app directamente sin registrar con `functions.http()` falla el healthcheck).
 - Usa `@google-cloud/secret-manager` para leer la API key.
-- Prompt idéntico al usado anteriormente en el cliente (extrae proveedor + fecha + cada línea de la factura, ignorando subtotales/IVA/gran total como líneas).
+- Comprueba el token de Firebase y que el email esté en `ALLOWED_EMAILS`. `--allow-unauthenticated` es necesario porque el control lo hace la propia función.
+- El modelo es `gemini-3.6-flash`; se cambia con `--set-env-vars GEMINI_MODEL=...`. `gemini-2.0-flash` dejó de funcionar el 1 de junio de 2026.
+- `analyzeReceipt` es la versión anterior, sin control de acceso: borrarla cuando se publique esta.
+- Prompt de gastos equivalente al usado anteriormente en el cliente (extrae proveedor + fecha + cada línea de la factura, ignorando subtotales/IVA/gran total como líneas).
 - Deploy:
 ```bash
-gcloud functions deploy analyzeReceipt \
-  --runtime nodejs20 \
+gcloud functions deploy analyzeDocument \
+  --gen2 \
+  --runtime nodejs22 \
+  --timeout 60s \
+  --memory 512Mi \
   --trigger-http \
   --allow-unauthenticated \
   --entry-point=app \

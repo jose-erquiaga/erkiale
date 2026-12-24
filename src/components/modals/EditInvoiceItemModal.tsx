@@ -28,7 +28,7 @@ export const EditInvoiceItemModal = ({ editingInvoiceItem, setEditingInvoiceItem
                 <div className="space-y-2">
                   <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Importe total sin IVA (€)</label>
                   <input name="total" type="number" step="0.01" min="0" defaultValue={editingInvoiceItem.total} onFocus={e => e.target.select()} required className="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-blue-100 transition-all" />
-                  {editingInvoiceItem.pricing === 'lines' && <p className="text-xs text-slate-600 px-1">Si cambias el importe, en la factura saldrá solo el total, sin medidas.</p>}
+                  {(editingInvoiceItem.pricing === 'lines' || editingInvoiceItem.pricing === 'quote') && <p className="text-xs text-slate-600 px-1">Si cambias el importe, en la factura saldrá solo el total, sin medidas ni cantidades.</p>}
                 </div>
               ) : (
               <div className="grid grid-cols-2 gap-4">

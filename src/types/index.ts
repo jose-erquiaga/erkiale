@@ -116,8 +116,8 @@ export interface BudgetItem {
   order?: number;
   /** IVA en %. Ausente = 21. */
   vatRate?: number;
-  /** 'lines' por estancias, 'total' precio cerrado del trabajo, 'section' precio único del apartado. */
-  pricing?: 'lines' | 'total' | 'section';
+  /** 'lines' por estancias, 'total' precio cerrado, 'section' precio único del apartado, 'quote' cantidad × precio de una empresa externa. */
+  pricing?: 'lines' | 'total' | 'section' | 'quote';
   measure?: MeasureKind;
   general?: boolean;
   /** Unidad y precio del trabajo, aunque el total sea cerrado y `unit`/`price` no los reflejen. */
@@ -126,6 +126,34 @@ export interface BudgetItem {
   lines?: WorkLine[];
   /** Trabajos incluidos en un precio único de apartado. */
   includes?: { workId: string; concept: string }[];
+  // --- Empresas externas (electricidad, fontanería). Uso interno: no sale en el documento del cliente. ---
+  /** Lo que cobra la empresa externa, sin IVA: por unidad con 'quote', en total con 'total'. */
+  cost?: number;
+  /** Margen en %. */
+  margin?: number;
+  source?: QuoteSource;
+}
+
+/** Documento de una empresa externa del que salen las partidas. */
+export interface QuoteSource {
+  id: string;
+  fileName: string;
+  provider?: string;
+  number?: string;
+  /** YYYY-MM-DD */
+  validUntil?: string;
+  /** Total sin IVA impreso en el documento, para comprobar la lectura. */
+  baseTotal?: number;
+  /** El original está guardado en source_pdfs. */
+  stored?: boolean;
+}
+
+export interface QuoteFile {
+  id: string;
+  section: SectionId;
+  fileName: string;
+  mimeType: string;
+  bytes: Uint8Array;
 }
 
 export type ExpensePaymentMethod = 'efectivo' | 'tarjeta' | 'transferencia' | 'a_cuenta';

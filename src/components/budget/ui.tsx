@@ -71,3 +71,42 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     </div>
   );
 }
+
+/** Avisa si se cierra la pestaña con cambios sin guardar. */
+export function useUnsavedWarning(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+}
+
+/** Barra fija con el total, lo que falta por rellenar y los botones. */
+export function SaveBar({ problems, saving, disabled, saveLabel, onCancel, onSave, children }: {
+  problems: string[];
+  saving: boolean;
+  disabled?: boolean;
+  saveLabel: string;
+  onCancel: () => void;
+  onSave: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="fixed bottom-0 left-64 right-0 z-40 bg-white border-t border-slate-200 px-12 py-4">
+      {problems.length > 0 && (
+        <ul role="alert" className="mb-3 text-sm text-rose-700 font-semibold space-y-0.5">
+          {problems.slice(0, 4).map((p, i) => <li key={i}>{p}</li>)}
+          {problems.length > 4 && <li>Y {problems.length - 4} más.</li>}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-slate-600">{children}</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={onCancel} className={secondaryButton}>Cancelar</button>
+          <button type="button" onClick={onSave} disabled={saving || disabled} className={primaryButton}>{saving ? 'Guardando…' : saveLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

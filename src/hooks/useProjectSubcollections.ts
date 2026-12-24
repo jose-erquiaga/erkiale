@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from 'firebase/firestore';
+import { Bytes, collection, doc, getDoc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from 'firebase/firestore';
 import { db, isFirebaseConfigured, OperationType, handleFirestoreError } from '../lib/firebase';
-import type { Project, BudgetItem, ExpenseItem, SectionId } from '../types';
+import type { Project, BudgetItem, ExpenseItem, QuoteFile, SectionId } from '../types';
 import type { HierarchicalCatalogItem } from '../types/catalogHierarchy';
 import { round2 } from '../lib/budgetSections';
 import { scanExpenseInvoice } from '../services/geminiService';
@@ -145,7 +145,7 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
   };
 
   // Guarda un apartado entero de una vez: o entra todo o no entra nada.
-  const handleSaveSection = async (section: SectionId, items: BudgetItem[]) => {
+  const handleSaveSection = async (section: SectionId, items: BudgetItem[], newFiles: QuoteFile[] = [], removedFileIds: string[] = []) => {
     const itemsRef = collection(db, 'projects', String(selectedProjectId), 'budget_items');
     const existing = (budgets[selectedProjectId] || []).filter(i => i.section === section && i.firebaseId);
     const keep = new Set(items.map(i => i.firebaseId).filter(Boolean));
@@ -153,11 +153,33 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
       const batch = writeBatch(db);
       existing.filter(i => !keep.has(i.firebaseId)).forEach(i => batch.delete(doc(itemsRef, i.firebaseId!)));
       items.forEach(({ firebaseId, ...data }) => batch.set(firebaseId ? doc(itemsRef, firebaseId) : doc(itemsRef), data));
+      const filesRef = collection(db, 'projects', String(selectedProjectId), 'source_pdfs');
+      newFiles.forEach(f => batch.set(doc(filesRef, f.id), {
+        section: f.section, fileName: f.fileName, mimeType: f.mimeType, content: Bytes.fromUint8Array(f.bytes), createdAt: Date.now(),
+      }));
+      removedFileIds.forEach(id => batch.delete(doc(filesRef, id)));
       await batch.commit();
       return true;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `projects/${selectedProjectId}/budget_items`);
       return false;
+    }
+  };
+
+  // La pestaña se abre antes de pedir el archivo: si no, el navegador la bloquea.
+  const openSourceFile = async (fileId: string) => {
+    const tab = window.open('', '_blank');
+    try {
+      const snap = await getDoc(doc(db, 'projects', String(selectedProjectId), 'source_pdfs', fileId));
+      if (!snap.exists()) throw new Error('not-found');
+      const { content, mimeType } = snap.data();
+      const url = URL.createObjectURL(new Blob([content.toUint8Array()], { type: mimeType }));
+      if (tab) tab.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      tab?.close();
+      console.error('Open source file:', error);
+      alert('No se ha podido abrir el documento original.');
     }
   };
 
@@ -226,6 +248,7 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
           concept,
           ...(changed ? { total, price: total, qty: 1, unit: 'ud' } : {}),
           ...(changed && editingInvoiceItem.pricing === 'lines' ? { pricing: 'total', lines: [] } : {}),
+          ...(changed && editingInvoiceItem.pricing === 'quote' ? { pricing: 'total' } : {}),
         });
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `projects/${selectedProjectId}/invoice_items/${editingInvoiceItem.firebaseId}`);
@@ -377,6 +400,7 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
     handleAddAdHocBudgetItem,
     handleUpdateBudgetItem,
     handleSaveSection,
+    openSourceFile,
     handleGenerateInvoice,
     handleUpdateInvoiceItem,
     handleSaveExpense,
