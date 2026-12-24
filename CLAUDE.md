@@ -458,6 +458,14 @@ En BudgetView, inputs `type="number"` con `onFocus={e => e.target.select()}` evi
 
 ---
 
+## Checks del PR (GitHub Actions)
+
+`.github/workflows/pr-checks.yml` se ejecuta en cada PR a `main` y tras cada merge: tipos, tests y build; reglas de Firestore con el emulador (`npm run test:rules`, `tests/firestore.rules.test.mjs`); `npm audit`; gitleaks y CodeQL. Todavía no despliega nada.
+- Al tocar `firestore.rules`, añadir el caso en las pruebas de reglas.
+- Las actions van fijadas por commit; las actualiza Dependabot.
+
+---
+
 ## Próximos Pasos / Roadmap
 
 ### Completado

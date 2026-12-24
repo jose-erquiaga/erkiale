@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+# La apiKey web de Firebase es pública por diseño: va en el navegador y el
+# acceso lo controlan firestore.rules y Firebase Auth.
+[[allowlists]]
+description = "Configuración web de Firebase"
+paths = ['''^firebase-applet-config\.json$''']

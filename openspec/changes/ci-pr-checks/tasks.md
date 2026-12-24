@@ -1,0 +1,4 @@
+- [x] 1. Workflow de checks del PR
+- [x] 2. Pruebas de `firestore.rules`
+- [x] 3. Dependabot
+- [ ] 4. Proteger `main` y marcar los checks como obligatorios (en la web de GitHub)
