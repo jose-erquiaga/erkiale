@@ -1,5 +1,5 @@
 // Pruebas de firestore.rules contra el emulador, por su API REST (sin dependencias).
-// Se lanzan con `npm run test:rules` (necesita Java 21).
+// Se lanzan con `npm run test:rules` (necesita Java 25).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
