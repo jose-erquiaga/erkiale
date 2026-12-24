@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from 'firebase/firestore';
 import { db, isFirebaseConfigured, OperationType, handleFirestoreError } from '../lib/firebase';
-import type { Project, BudgetItem, ExpenseItem } from '../types';
+import type { Project, BudgetItem, ExpenseItem, SectionId } from '../types';
 import type { HierarchicalCatalogItem } from '../types/catalogHierarchy';
+import { round2 } from '../lib/budgetSections';
 import { scanExpenseInvoice } from '../services/geminiService';
 
 export interface ScannedExpenseComponentDraft {
@@ -143,6 +144,23 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
     }
   };
 
+  // Guarda un apartado entero de una vez: o entra todo o no entra nada.
+  const handleSaveSection = async (section: SectionId, items: BudgetItem[]) => {
+    const itemsRef = collection(db, 'projects', String(selectedProjectId), 'budget_items');
+    const existing = (budgets[selectedProjectId] || []).filter(i => i.section === section && i.firebaseId);
+    const keep = new Set(items.map(i => i.firebaseId).filter(Boolean));
+    try {
+      const batch = writeBatch(db);
+      existing.filter(i => !keep.has(i.firebaseId)).forEach(i => batch.delete(doc(itemsRef, i.firebaseId!)));
+      items.forEach(({ firebaseId, ...data }) => batch.set(firebaseId ? doc(itemsRef, firebaseId) : doc(itemsRef), data));
+      await batch.commit();
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `projects/${selectedProjectId}/budget_items`);
+      return false;
+    }
+  };
+
   const handleGenerateInvoice = async () => {
     const budgetItems = budgets[selectedProjectId] || [];
     if (budgetItems.length === 0) {
@@ -166,6 +184,11 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
       }
 
       for (const item of budgetItems) {
+        if (item.section) {
+          const { firebaseId, ...data } = item;
+          await addDoc(collection(db, 'projects', projectIdStr, 'invoice_items'), data);
+          continue;
+        }
         await addDoc(collection(db, 'projects', projectIdStr, 'invoice_items'), {
           concept: item.concept,
           qty: item.qty,
@@ -193,6 +216,23 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
     if (!editingInvoiceItem || !editingInvoiceItem.firebaseId) return;
     const formData = new FormData(e.currentTarget);
     const concept = formData.get('concept') as string;
+
+    if (editingInvoiceItem.section) {
+      // Al cambiar el importe a mano, las medidas dejan de cuadrar: pasa a precio cerrado.
+      const total = round2(parseFloat(formData.get('total') as string) || 0);
+      const changed = total !== editingInvoiceItem.total;
+      try {
+        await updateDoc(doc(db, 'projects', String(selectedProjectId), 'invoice_items', editingInvoiceItem.firebaseId), {
+          concept,
+          ...(changed ? { total, price: total, qty: 1, unit: 'ud' } : {}),
+          ...(changed && editingInvoiceItem.pricing === 'lines' ? { pricing: 'total', lines: [] } : {}),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `projects/${selectedProjectId}/invoice_items/${editingInvoiceItem.firebaseId}`);
+      }
+      return;
+    }
+
     const qty = parseFloat(formData.get('qty') as string) || 0;
     const price = parseFloat(formData.get('price') as string) || 0;
 
@@ -336,6 +376,7 @@ export function useProjectSubcollections(user: unknown, selectedProjectId: strin
     handleAddBudgetItemFromCatalog,
     handleAddAdHocBudgetItem,
     handleUpdateBudgetItem,
+    handleSaveSection,
     handleGenerateInvoice,
     handleUpdateInvoiceItem,
     handleSaveExpense,

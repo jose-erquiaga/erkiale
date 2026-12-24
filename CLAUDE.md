@@ -146,6 +146,16 @@ Gasto ejecutado (factura proveedor, ticket, nómina, etc.).
 
 ---
 
+### Presupuesto por apartados (`BudgetItem.section`)
+- `data/works.ts`: apartados y lista de trabajos de serie. Los cambios del usuario van a `settings/works` (`useWorkCatalog`).
+- `lib/budgetSections.ts`: todo el cálculo, el borrador y las secciones del documento. Sin React ni Firebase; pruebas con `npm test`.
+- `components/budget/`: `SectionsPanel` (botones y resumen), `SectionEditor`, `RoomsCard`, `WorkForm`, `SectionsDocument` (PDF).
+- `pricing`: `lines` (por estancias, cada una con medidas o con total), `total` (precio del trabajo) o `section` (precio único).
+- El `total` manda: con precio cerrado, `qty` es 1 y `price` es el total. No recalcular `qty * price` en partidas con `section`.
+- Una partida sin `section` es del catálogo anterior.
+
+---
+
 ## Componentes Principales
 
 ### BudgetView.tsx

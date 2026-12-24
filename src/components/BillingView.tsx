@@ -5,6 +5,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import type { Project, BudgetItem, CompanyInfo } from '../types';
 import { db, OperationType, handleFirestoreError } from '../lib/firebase';
 import { groupItemsByGuildAndRoom } from '../lib/groupBudgetItems';
+import { docSections, formatMoney } from '../lib/budgetSections';
 
 interface BillingViewProps {
   project: Project;
@@ -94,6 +95,9 @@ function CompanyInfoCard({ companyInfo, isEditingCompany, setIsEditingCompany, c
   );
 }
 
+// Una partida con precio cerrado no tiene cantidad ni precio unitario que enseñar.
+const showsQty = (item: BudgetItem) => !item.section || (item.pricing === 'lines' && !!item.lines?.some(l => l.mode === 'measures'));
+
 function InvoiceItemRows({ items, setEditingInvoiceItem, setDeleteConfirmation }: {
   items: BudgetItem[];
   setEditingInvoiceItem: (item: BudgetItem | null) => void;
@@ -104,19 +108,19 @@ function InvoiceItemRows({ items, setEditingInvoiceItem, setDeleteConfirmation }
       <tbody>
         {items.map((item, idx) => (
           <motion.tr
-            key={item.id}
+            key={item.firebaseId ?? item.id}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: idx * 0.05 }}
             className="border-b border-slate-50 hover:bg-emerald-50/10 transition-all cursor-default group"
           >
             <td className="p-6">
-              <span className="text-[9px] font-medium text-slate-900">{item.concept}</span>
+              <span className={`${item.section ? 'text-sm' : 'text-[9px]'} font-medium text-slate-900`}>{item.concept}</span>
             </td>
             <td className="p-6 text-sm text-slate-600 font-medium text-center">
-              <span className="bg-slate-100 px-3 py-1 rounded-lg border border-slate-200">{item.qty} {item.unit}</span>
+              {showsQty(item) && <span className="bg-slate-100 px-3 py-1 rounded-lg border border-slate-200">{item.qty} {item.unit}</span>}
             </td>
-            <td className="p-6 text-sm text-slate-500 font-medium text-right">{item.price.toFixed(2)}€</td>
+            <td className="p-6 text-sm text-slate-500 font-medium text-right">{showsQty(item) && `${item.price.toFixed(2)}€`}</td>
             <td className="p-6 text-sm text-slate-900 text-right">{item.total.toFixed(2)}€</td>
             <td className="p-6 text-right">
                 <div className="flex justify-end gap-2">
@@ -192,8 +196,10 @@ export const BillingView = ({
   if (!project) return <div className="p-12 text-center text-slate-400 italic">No hay ningún proyecto seleccionado.</div>;
   const invoiceItems = invoices[selectedProjectId] ?? [];
   const total = invoiceItems.reduce((acc, curr) => acc + curr.total, 0);
-  const tareasItems = invoiceItems.filter(i => i.tipo !== 'material');
-  const materialItems = invoiceItems.filter(i => i.tipo === 'material');
+  const sections = docSections(invoiceItems);
+  const oldItems = invoiceItems.filter(i => !i.section);
+  const tareasItems = oldItems.filter(i => i.tipo !== 'material');
+  const materialItems = oldItems.filter(i => i.tipo === 'material');
 
   return (
     <div className="space-y-8">
@@ -227,6 +233,15 @@ export const BillingView = ({
           </div>
         ) : (
           <>
+            {sections.map(s => (
+              <div key={s.id}>
+                <div className="px-6 pt-6 pb-1 flex justify-between items-baseline text-base font-bold text-slate-900">
+                  <h5>{s.label}</h5>
+                  <p>{formatMoney(s.total)} €</p>
+                </div>
+                <InvoiceItemRows items={s.works.map(w => w.item)} setEditingInvoiceItem={setEditingInvoiceItem} setDeleteConfirmation={setDeleteConfirmation} />
+              </div>
+            ))}
             <InvoiceItemsTable title="Tareas realizadas" items={tareasItems} setEditingInvoiceItem={setEditingInvoiceItem} setDeleteConfirmation={setDeleteConfirmation} />
             <InvoiceItemsTable title="Material" items={materialItems} setEditingInvoiceItem={setEditingInvoiceItem} setDeleteConfirmation={setDeleteConfirmation} />
           </>

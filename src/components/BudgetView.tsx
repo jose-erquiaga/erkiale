@@ -1,10 +1,16 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Plus, X, DollarSign, Receipt, AlertCircle, FileText, Hammer, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import type { Project, BudgetItem, ExpenseItem } from '../types';
+import type { Project, ProjectRoom, BudgetItem, ExpenseItem, SectionId } from '../types';
 import type { CatalogType } from '../types/catalogHierarchy';
 import { useCatalogHierarchy } from '../hooks/useCatalogHierarchy';
+import { useWorkCatalog } from '../hooks/useWorkCatalog';
 import { groupItemsByGuildAndRoom } from '../lib/groupBudgetItems';
+import { vatSummary } from '../lib/budgetSections';
+import { RoomsCard } from './budget/RoomsCard';
+import { SectionEditor } from './budget/SectionEditor';
+import { SectionsPanel } from './budget/SectionsPanel';
+import { primaryButton, secondaryButton } from './budget/ui';
 
 // Native <select> styled with appearance-none needs an explicit chevron —
 // otherwise it's visually indistinguishable from a plain text input.
@@ -24,6 +30,8 @@ interface BudgetViewProps {
   user: unknown;
   handleAddBudgetItemFromCatalog: (item: ReturnType<typeof useCatalogHierarchy>['items'][number], qty: number, guildName?: string, roomName?: string, subcategoryName?: string) => Promise<boolean | undefined>;
   handleAddAdHocBudgetItem: (data: { concept: string; qty: number; unit: string; price: number; tipo: CatalogType; guildId?: string; guildName?: string; roomId?: string; roomName?: string; subcategoryId?: string; subcategoryName?: string }) => Promise<boolean | undefined>;
+  handleSaveSection: (section: SectionId, items: BudgetItem[]) => Promise<boolean>;
+  handleUpdateProjectRooms: (projectId: string, rooms: ProjectRoom[]) => Promise<boolean>;
   setEditingBudgetItem: (item: BudgetItem | null) => void;
   setDeleteConfirmation: (value: { id: any; type: string; label: string } | null) => void;
   setIsInvoiceVisible: (value: boolean) => void;
@@ -141,6 +149,8 @@ export const BudgetView = ({
   user,
   handleAddBudgetItemFromCatalog,
   handleAddAdHocBudgetItem,
+  handleSaveSection,
+  handleUpdateProjectRooms,
   setEditingBudgetItem,
   setDeleteConfirmation,
   setIsInvoiceVisible,
@@ -148,6 +158,8 @@ export const BudgetView = ({
   isGeneratingInvoice,
 }: BudgetViewProps) => {
   const hierarchy = useCatalogHierarchy(user);
+  const catalog = useWorkCatalog(user);
+  const [openSection, setOpenSection] = useState<SectionId | null>(null);
 
   const [isAddingBudgetItem, setIsAddingBudgetItem] = useState(false);
   const [addSource, setAddSource] = useState<'catalog' | 'adhoc'>('catalog');
@@ -203,8 +215,11 @@ export const BudgetView = ({
   const pctEjecucion = totalPresupuesto > 0 ? Math.min((totalGastos / totalPresupuesto) * 100, 100) : 0;
   const overBudget = totalGastos > totalPresupuesto;
 
-  const tareasItems = projectBudget.filter(i => i.tipo !== 'material');
-  const materialItems = projectBudget.filter(i => i.tipo === 'material');
+  const vat = vatSummary(projectBudget);
+  // Partidas del catálogo anterior: siguen visibles y editables hasta que se retire.
+  const oldItems = projectBudget.filter(i => !i.section);
+  const tareasItems = oldItems.filter(i => i.tipo !== 'material');
+  const materialItems = oldItems.filter(i => i.tipo === 'material');
 
   const selectedCatalogItem = itemsForSubcategory.find(i => i.firebaseId === selectedCatalogItemId);
   const isM2Task = type === 'tareas' && selectedCatalogItem?.unit === 'm2';
@@ -265,6 +280,20 @@ export const BudgetView = ({
     }
   };
 
+  if (openSection && catalog.ready) {
+    return (
+      <SectionEditor
+        section={openSection}
+        works={catalog.works}
+        items={projectBudget}
+        rooms={project.rooms ?? []}
+        saveWork={catalog.saveWork}
+        onSave={handleSaveSection}
+        onClose={() => setOpenSection(null)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-8">
       {/* Financial summary: 3 cards */}
@@ -274,8 +303,8 @@ export const BudgetView = ({
           <div className="relative z-10">
             <p className="text-blue-100 text-[10px] font-black uppercase tracking-widest mb-2">Presupuesto</p>
             <p className="text-3xl font-black text-white tracking-tighter mb-1">{totalPresupuesto.toLocaleString('es-ES', {minimumFractionDigits:2})} €</p>
-            <p className="text-blue-200 text-[10px] font-bold uppercase tracking-wider">Base imponible · IVA: {(totalPresupuesto * 0.21).toLocaleString('es-ES', {minimumFractionDigits:2})} €</p>
-            <p className="text-blue-100 text-[10px] font-bold uppercase tracking-wider mt-1">Total c/IVA: {(totalPresupuesto * 1.21).toLocaleString('es-ES', {minimumFractionDigits:2})} €</p>
+            <p className="text-blue-200 text-[10px] font-bold uppercase tracking-wider">Base imponible · IVA: {vat.vat.toLocaleString('es-ES', {minimumFractionDigits:2})} €</p>
+            <p className="text-blue-100 text-[10px] font-bold uppercase tracking-wider mt-1">Total c/IVA: {vat.total.toLocaleString('es-ES', {minimumFractionDigits:2})} €</p>
           </div>
         </div>
 
@@ -315,9 +344,22 @@ export const BudgetView = ({
         </div>
       </div>
 
+      <RoomsCard rooms={project.rooms ?? []} onSave={rooms => handleUpdateProjectRooms(selectedProjectId, rooms)} />
+
+      <SectionsPanel items={projectBudget} onOpen={setOpenSection} />
+
+      <div className="flex flex-wrap justify-end gap-3">
+        <button type="button" onClick={() => setIsInvoiceVisible(true)} disabled={projectBudget.length === 0} className={`${secondaryButton} disabled:opacity-50 disabled:cursor-not-allowed`}>
+          Vista previa del presupuesto
+        </button>
+        <button type="button" onClick={handleGenerateInvoice} disabled={isGeneratingInvoice || projectBudget.length === 0} className={primaryButton}>
+          {isGeneratingInvoice ? 'Generando…' : 'Pasar a facturación'}
+        </button>
+      </div>
+
       <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-100/50 overflow-hidden">
         <div className="px-8 py-6 border-b border-slate-50 flex justify-between items-center bg-slate-50/30">
-          <h4 className="text-sm font-black text-slate-900 uppercase tracking-widest">Desglose de Partidas</h4>
+          <h4 className="text-sm font-black text-slate-900 uppercase tracking-widest">Otras partidas (catálogo anterior)</h4>
           {!isAddingBudgetItem ? (
             <button
               onClick={() => setIsAddingBudgetItem(true)}
@@ -511,24 +553,8 @@ export const BudgetView = ({
           )}
         </AnimatePresence>
 
-        <BudgetItemsList title={TYPE_LABELS.tareas} items={tareasItems} setEditingBudgetItem={setEditingBudgetItem} setDeleteConfirmation={setDeleteConfirmation} />
-        <BudgetItemsList title={TYPE_LABELS.material} items={materialItems} setEditingBudgetItem={setEditingBudgetItem} setDeleteConfirmation={setDeleteConfirmation} />
-
-        <div className="p-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-3 print:hidden">
-           <button
-             onClick={() => setIsInvoiceVisible(true)}
-             className="px-8 py-3 rounded-2xl border border-slate-200 text-[10px] font-black uppercase tracking-widest text-slate-600 hover:bg-white transition-all shadow-sm"
-           >
-             Vista Previa Presupuesto
-           </button>
-           <button
-             onClick={handleGenerateInvoice}
-             disabled={isGeneratingInvoice}
-             className="px-8 py-3 rounded-2xl bg-slate-900 text-white text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
-           >
-             {isGeneratingInvoice ? 'Generando...' : 'Pasar a Facturación'}
-           </button>
-        </div>
+        {tareasItems.length > 0 && <BudgetItemsList title={TYPE_LABELS.tareas} items={tareasItems} setEditingBudgetItem={setEditingBudgetItem} setDeleteConfirmation={setDeleteConfirmation} />}
+        {materialItems.length > 0 && <BudgetItemsList title={TYPE_LABELS.material} items={materialItems} setEditingBudgetItem={setEditingBudgetItem} setDeleteConfirmation={setDeleteConfirmation} />}
       </div>
     </div>
   );

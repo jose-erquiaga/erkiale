@@ -3,6 +3,8 @@ import { FileText, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import type { Project, CompanyInfo, BudgetItem } from '../../types';
 import { groupItemsByGuildAndRoom } from '../../lib/groupBudgetItems';
+import { vatSummary } from '../../lib/budgetSections';
+import { SectionsDocument } from '../budget/SectionsDocument';
 import logo from '../../assets/logo.jpg';
 
 interface InvoicePreviewModalProps {
@@ -31,7 +33,7 @@ export const InvoicePreviewModal = ({
       <div className="fixed inset-0 z-[200] flex items-center justify-center p-0 md:p-6 bg-[#0F172A]/80 backdrop-blur-md overflow-y-auto">
         <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }} className="bg-white w-full max-w-4xl min-h-screen md:min-h-[auto] md:rounded-[2.5rem] shadow-2xl relative">
           <div className="p-8 border-b flex justify-between items-center sticky top-0 bg-white/80 backdrop-blur z-20 print:hidden md:rounded-t-[2.5rem]">
-            <h3 className="text-sm font-black uppercase tracking-widest">Vista Previa de Factura</h3>
+            <h3 className="text-sm font-black uppercase tracking-widest">Vista Previa de {activeTab === 'billing' ? 'Factura' : 'Presupuesto'}</h3>
             <div className="flex gap-2">
               <button onClick={() => {
                 const content = document.getElementById('invoice-content');
@@ -84,9 +86,10 @@ export const InvoicePreviewModal = ({
           {(() => {
             const isInvoice = activeTab === 'billing';
             const docItems = (isInvoice ? invoices : budgets)[selectedProjectId] || [];
-            const baseImponible = docItems.reduce((acc, curr) => acc + curr.total, 0);
-            const iva = baseImponible * 0.21;
-            const total = baseImponible * 1.21;
+            const sectionItems = docItems.filter(i => i.section);
+            const oldItems = docItems.filter(i => !i.section);
+            const vat = vatSummary(docItems);
+            const total = vat.total;
             const docYear = new Date().getFullYear();
             const docNum = String(selectedProject?.id || 0).slice(-4);
             const docDate = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -141,8 +144,10 @@ export const InvoicePreviewModal = ({
               {/* Blue separator line */}
               <div className="h-0.5 bg-blue-500 mb-0" />
 
-              {/* Items table */}
-              <table className="w-full text-[11px] mb-8">
+              {sectionItems.length > 0 && <SectionsDocument items={sectionItems} />}
+
+              {/* Partidas del catálogo anterior */}
+              {oldItems.length > 0 && <table className="w-full text-[11px] mb-8">
                 <thead>
                   <tr className="border-b border-slate-200">
                     <th className="py-3 text-left font-semibold text-slate-600">Conceptos</th>
@@ -154,7 +159,7 @@ export const InvoicePreviewModal = ({
                 </thead>
                 <tbody>
                   {(['tareas', 'material'] as const).map(group => {
-                    const groupItems = docItems.filter(item => (group === 'material' ? item.tipo === 'material' : item.tipo !== 'material'));
+                    const groupItems = oldItems.filter(item => (group === 'material' ? item.tipo === 'material' : item.tipo !== 'material'));
                     if (groupItems.length === 0) return null;
                     const guildGroups = groupItemsByGuildAndRoom(groupItems);
                     return (
@@ -185,7 +190,7 @@ export const InvoicePreviewModal = ({
                                       <td colSpan={5} className="pb-1 pl-6 text-[9px] font-black text-slate-500 uppercase tracking-widest">{s.subcategoryName}</td>
                                     </tr>
                                     {s.items.map(item => (
-                                      <tr key={item.id} className="border-b border-slate-100" data-item-row="true">
+                                      <tr key={item.firebaseId ?? item.id} className="border-b border-slate-100" data-item-row="true">
                                         <td className="py-4 pr-4 pl-6">
                                           <p className="text-[9px] font-medium text-slate-900">{item.concept}</p>
                                           {item.description && (
@@ -208,7 +213,7 @@ export const InvoicePreviewModal = ({
                     );
                   })}
                 </tbody>
-              </table>
+              </table>}
 
               {/* Blue separator line */}
               <div className="h-0.5 bg-blue-500 mb-6" />
@@ -218,12 +223,15 @@ export const InvoicePreviewModal = ({
                 <div className="w-72 text-[12px] space-y-1.5">
                   <div className="flex justify-between">
                     <span className="text-slate-600">Base Imponible</span>
-                    <span className="font-medium">{baseImponible.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €</span>
+                    <span className="font-medium">{vat.base.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €</span>
                   </div>
-                  <div className="flex justify-between pb-2 border-b border-slate-200">
-                    <span className="text-slate-600">IVA 21%</span>
-                    <span className="font-medium">{iva.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €</span>
-                  </div>
+                  {vat.rates.map(r => (
+                    <div key={r.rate} className="flex justify-between">
+                      <span className="text-slate-600">IVA {String(r.rate).replace('.', ',')}%{vat.rates.length > 1 && ` sobre ${r.base.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €`}</span>
+                      <span className="font-medium">{r.vat.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €</span>
+                    </div>
+                  ))}
+                  <div className="border-b border-slate-200" />
                   <div className="flex justify-between pt-1">
                     <span className="font-bold text-slate-900">Total</span>
                     <span className="font-bold text-slate-900">{total.toLocaleString('es-ES', { minimumFractionDigits: 2 })} €</span>

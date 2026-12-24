@@ -62,7 +62,7 @@ const App = () => {
   const { companyInfo } = useSettings(user);
 
   const { clients, handleAddClient, handleUpdateClient } = useClients(user);
-  const { projects, handleAddProject: handleAddProjectFor, handleUpdateProjectStatus } = useProjects(user, selectedProjectId, setSelectedProjectId, clients, handleAddClient);
+  const { projects, handleAddProject: handleAddProjectFor, handleUpdateProjectStatus, handleUpdateProjectRooms } = useProjects(user, selectedProjectId, setSelectedProjectId, clients, handleAddClient);
   const { events, saveEvent } = useCalendarEvents(user);
   const {
     budgets,
@@ -71,6 +71,7 @@ const App = () => {
     handleAddBudgetItemFromCatalog,
     handleAddAdHocBudgetItem,
     handleUpdateBudgetItem: handleUpdateBudgetItemFor,
+    handleSaveSection,
     handleGenerateInvoice: handleGenerateInvoiceFor,
     handleUpdateInvoiceItem: handleUpdateInvoiceItemFor,
     handleSaveExpense,
@@ -443,6 +444,8 @@ const App = () => {
                   user={user}
                   handleAddBudgetItemFromCatalog={handleAddBudgetItemFromCatalog}
                   handleAddAdHocBudgetItem={handleAddAdHocBudgetItem}
+                  handleSaveSection={handleSaveSection}
+                  handleUpdateProjectRooms={handleUpdateProjectRooms}
                   setEditingBudgetItem={setEditingBudgetItem}
                   setDeleteConfirmation={setDeleteConfirmation}
                   setIsInvoiceVisible={setIsInvoiceVisible}

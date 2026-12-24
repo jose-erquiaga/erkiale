@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, doc, addDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import { db, isFirebaseConfigured, OperationType, handleFirestoreError } from '../lib/firebase';
-import type { Client, Project } from '../types';
+import type { Client, Project, ProjectRoom } from '../types';
 import type { ClientFormData } from './useClients';
 import { PROJECT_COLORS } from '../data/constants';
 
@@ -93,5 +93,17 @@ export function useProjects(
     }
   };
 
-  return { projects, handleAddProject, handleUpdateProjectStatus };
+  const handleUpdateProjectRooms = async (projectId: string, rooms: ProjectRoom[]) => {
+    try {
+      // Firestore no admite undefined: las medidas vacías no se guardan.
+      const data = rooms.map(r => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined)));
+      await updateDoc(doc(db, 'projects', projectId), { rooms: data });
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `projects/${projectId}`);
+      return false;
+    }
+  };
+
+  return { projects, handleAddProject, handleUpdateProjectStatus, handleUpdateProjectRooms };
 }

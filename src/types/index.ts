@@ -14,6 +14,19 @@ export interface Project {
   category: string;
   color?: string;
   ownerId?: string;
+  /** Estancias de la obra con sus medidas; rellenan solas las líneas de los trabajos. */
+  rooms?: ProjectRoom[];
+}
+
+export interface ProjectRoom {
+  id: string;
+  name: string;
+  /** Superficie de suelo, en m². */
+  floor?: number;
+  /** Perímetro, en metros. */
+  perimeter?: number;
+  /** Altura, en metros. */
+  height?: number;
 }
 
 export interface Client {
@@ -58,6 +71,25 @@ export interface CalendarEvent {
   endTime?: string;
 }
 
+export type SectionId = 'albanileria' | 'pintura' | 'carpinteria' | 'electricidad' | 'fontaneria';
+
+/** Qué medida de la estancia usa un trabajo al marcarla. */
+export type MeasureKind = 'floor' | 'walls' | 'perimeter' | 'units';
+
+/** Una estancia dentro de un trabajo: con medidas o con un precio total cerrado. */
+export interface WorkLine {
+  id: string;
+  room: string;
+  mode: 'measures' | 'total';
+  /** Negativo para restar superficie. */
+  uds?: number;
+  length?: number;
+  width?: number;
+  height?: number;
+  /** Solo con mode 'total'. */
+  amount?: number;
+}
+
 export interface BudgetItem {
   id: number;
   firebaseId?: string;
@@ -76,6 +108,24 @@ export interface BudgetItem {
   roomName?: string;
   subcategoryId?: string;
   subcategoryName?: string;
+
+  // --- Partidas por apartado (sin `section` = partida antigua del catálogo) ---
+  section?: SectionId;
+  group?: string;
+  workId?: string;
+  order?: number;
+  /** IVA en %. Ausente = 21. */
+  vatRate?: number;
+  /** 'lines' por estancias, 'total' precio cerrado del trabajo, 'section' precio único del apartado. */
+  pricing?: 'lines' | 'total' | 'section';
+  measure?: MeasureKind;
+  general?: boolean;
+  /** Unidad y precio del trabajo, aunque el total sea cerrado y `unit`/`price` no los reflejen. */
+  workUnit?: string;
+  workPrice?: number;
+  lines?: WorkLine[];
+  /** Trabajos incluidos en un precio único de apartado. */
+  includes?: { workId: string; concept: string }[];
 }
 
 export type ExpensePaymentMethod = 'efectivo' | 'tarjeta' | 'transferencia' | 'a_cuenta';
